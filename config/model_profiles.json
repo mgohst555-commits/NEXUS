@@ -1,0 +1,5 @@
+{
+  "strategy": "balanced",
+  "minimum_quality": 0.75,
+  "models": {}
+}
