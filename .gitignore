@@ -11,3 +11,9 @@ venv/
 htmlcov/
 *.log
 .DS_Store
+
+# Private NEXUS identity and session databases
+data/*.sqlite3
+data/*.sqlite3-*
+data/*.db
+data/*.db-*

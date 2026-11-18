@@ -51,7 +51,7 @@ class ExecutionRecord:
 
 
 class ExecutionEngine:
-    def __init__(self, approval_verifier=None, audit_path=None):
+    def __init__(self, approval_verifier=None, audit_path=None, identity_store=None):
         if approval_verifier is not None and not callable(approval_verifier):
             raise TypeError("Approval verifier must be callable.")
 
@@ -60,9 +60,20 @@ class ExecutionEngine:
         ):
             raise TypeError("Audit path must be path-like.")
 
+        if identity_store is not None and not callable(
+            getattr(identity_store, "authenticate_session", None)
+        ):
+            raise TypeError("Identity store must authenticate sessions.")
+        if identity_store is not None and not callable(
+            getattr(identity_store, "consume_approval", None)
+        ):
+            raise TypeError("Identity store must consume approval tokens.")
+
         self._actions = {}
         self._history = []
+        # Retained for constructor compatibility only; it cannot authorize actions.
         self._approval_verifier = approval_verifier
+        self._identity_store = identity_store
         self._audit_path = Path(audit_path) if audit_path is not None else None
 
         if self._audit_path is not None:
@@ -223,15 +234,17 @@ class ExecutionEngine:
     def history(self):
         return [record.to_dict() for record in self._history]
 
-    def execute(self, name, inputs=None, approved_by=None, actor="system"):
+    def execute(self, name, inputs=None, approved_by=None, actor="system", session_token=None, approval_token=None):
         if name not in self._actions:
             raise ValueError("Unknown action.")
 
         action = self._actions[name]
 
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("Actor must be a non-empty string.")
+
         if inputs is None:
             inputs = {}
-
         if not isinstance(inputs, dict):
             raise ValueError("Action inputs must be a dictionary.")
 
@@ -242,49 +255,77 @@ class ExecutionEngine:
 
         if not required.issubset(supplied):
             raise ValueError("Required action inputs are missing.")
-
         if not supplied.issubset(allowed):
             raise ValueError("Unexpected action inputs supplied.")
 
-        if not isinstance(actor, str) or not actor.strip():
-            raise ValueError("A valid actor is required.")
+        principal = None
+        if self._identity_store is not None and session_token is not None:
+            try:
+                principal = self._identity_store.authenticate_session(session_token)
+            except Exception as exc:
+                record = ExecutionRecord(
+                    id=str(uuid4()),
+                    action=name,
+                    actor="unauthenticated",
+                    status="failed",
+                    started_at=utc_now(),
+                )
+                self._history.append(record)
+                record.error = "IdentityAuthenticationError:" + type(exc).__name__
+                record.finished_at = utc_now()
+                return self._complete(record)
+
+        effective_actor = actor
+        if self._identity_store is not None:
+            effective_actor = (
+                principal.email
+                if principal is not None
+                else "unauthenticated"
+            )
 
         record = ExecutionRecord(
             id=str(uuid4()),
             action=name,
-            actor=actor,
+            actor=effective_actor,
             status="running",
             started_at=utc_now(),
         )
-
         self._history.append(record)
 
+        if self._identity_store is not None and (
+            principal is None or principal.role != "owner"
+        ):
+            record.status = "approval_required"
+            record.error = "Authenticated owner session is required."
+            record.finished_at = utc_now()
+            return self._complete(record)
+
+        if action.approval_required and self._identity_store is None:
+            record.status = "approval_required"
+            record.error = "Protected actions require an authenticated owner session."
+            record.finished_at = utc_now()
+            return self._complete(record)
+
         if action.approval_required:
-            authorized = False
+            try:
+                approved = self._identity_store.consume_approval(
+                    approval_token, principal.user_id, name
+                )
+            except Exception as exc:
+                record.status = "failed"
+                record.error = "ApprovalVerificationError:" + type(exc).__name__
+                record.finished_at = utc_now()
+                return self._complete(record)
 
-            if (
-                isinstance(approved_by, str)
-                and approved_by.strip()
-                and self._approval_verifier is not None
-            ):
-                try:
-                    authorized = (
-                        self._approval_verifier(approved_by, name, actor)
-                        is True
-                    )
-                except Exception:
-                    authorized = False
-
-            if not authorized:
+            if not approved:
                 record.status = "approval_required"
-                record.error = "Authenticated approval is required."
+                record.error = "A valid one-time action approval is required."
                 record.finished_at = utc_now()
                 return self._complete(record)
 
         try:
             result = action.handler(**payload)
             record.result = result
-
         except Exception as exc:
             record.status = "failed"
             record.error = type(exc).__name__
@@ -307,7 +348,6 @@ class ExecutionEngine:
 
         record.finished_at = utc_now()
         return self._complete(record)
-
 
 def register_workspace_actions(engine, workspace):
     from nexus.execution.workspace import Workspace

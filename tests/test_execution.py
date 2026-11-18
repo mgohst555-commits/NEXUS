@@ -8,11 +8,19 @@ from nexus.execution.engine import (
     register_workspace_actions,
 )
 from nexus.execution.workspace import Workspace
+from nexus.security.identity import IdentityStore
 
 
 class ExecutionEngineTests(unittest.TestCase):
     def setUp(self):
-        self.engine = ExecutionEngine(approval_verifier=lambda approved_by, action, actor: approved_by == "owner")
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.identity = IdentityStore(Path(self.temp.name) / "identity.sqlite3")
+        self.identity.enroll_owner("owner@example.com", "test-owner-password-123")
+        self.session = self.identity.authenticate(
+            "owner@example.com", "test-owner-password-123"
+        )
+        self.engine = ExecutionEngine(identity_store=self.identity)
         self.calls = []
 
     def test_register_action(self):
@@ -56,10 +64,80 @@ class ExecutionEngineTests(unittest.TestCase):
         )
         self.engine.register(action)
         result = self.engine.execute(
-            "test.action", approved_by="owner"
+            "test.action", session_token=self.session.token, approval_token=self.identity.issue_approval(self.session.token, "test.action")
         )
         self.assertEqual(result["status"], "succeeded_unverified")
         self.assertEqual(result["result"], "completed")
+
+    def test_valid_session_without_approval_is_rejected(self):
+        self.engine.register(Action(
+            name="test.no_approval",
+            handler=lambda: self.calls.append("ran"),
+        ))
+        result = self.engine.execute(
+            "test.no_approval",
+            session_token=self.session.token,
+        )
+        self.assertEqual(result["status"], "approval_required")
+        self.assertEqual(self.calls, [])
+
+    def test_approval_for_different_action_is_rejected(self):
+        self.engine.register(Action(
+            name="test.wrong_action",
+            handler=lambda: self.calls.append("ran"),
+        ))
+        token = self.identity.issue_approval(
+            self.session.token, "test.some_other_action"
+        )
+        result = self.engine.execute(
+            "test.wrong_action",
+            session_token=self.session.token,
+            approval_token=token,
+        )
+        self.assertEqual(result["status"], "approval_required")
+        self.assertEqual(self.calls, [])
+
+    def test_approval_token_cannot_be_replayed(self):
+        self.engine.register(Action(
+            name="test.replay",
+            handler=lambda: self.calls.append("ran"),
+        ))
+        token = self.identity.issue_approval(
+            self.session.token, "test.replay"
+        )
+        first = self.engine.execute(
+            "test.replay",
+            session_token=self.session.token,
+            approval_token=token,
+        )
+        second = self.engine.execute(
+            "test.replay",
+            session_token=self.session.token,
+            approval_token=token,
+        )
+        self.assertEqual(first["status"], "succeeded_unverified")
+        self.assertEqual(second["status"], "approval_required")
+        self.assertEqual(self.calls, ["ran"])
+
+    def test_authenticated_session_overrides_spoofed_actor(self):
+        self.engine.register(Action(name="test.identity", handler=lambda: "ok"))
+        result = self.engine.execute(
+            "test.identity",
+            actor="attacker",
+            session_token=self.session.token,
+            approval_token=self.identity.issue_approval(self.session.token, "test.identity"),
+        )
+        self.assertEqual(result["status"], "succeeded_unverified")
+        self.assertEqual(result["actor"], "owner@example.com")
+
+    def test_revoked_session_cannot_execute_protected_action(self):
+        self.engine.register(Action(name="test.revoked", handler=lambda: "ran"))
+        self.identity.revoke_session(self.session.token)
+        result = self.engine.execute(
+            "test.revoked", session_token=self.session.token
+        )
+        self.assertEqual(result["status"], "approval_required")
+        self.assertEqual(result["actor"], "unauthenticated")
 
     def test_rejects_missing_inputs(self):
         action = Action(
@@ -98,7 +176,7 @@ class ExecutionEngineTests(unittest.TestCase):
             handler=fail,
             approval_required=False,
         ))
-        result = self.engine.execute("test.failure")
+        result = self.engine.execute("test.failure", session_token=self.session.token)
         self.assertEqual(result["status"], "failed")
         self.assertEqual(result["error"], "RuntimeError")
         self.assertNotIn("private error", str(result))
@@ -110,7 +188,7 @@ class ExecutionEngineTests(unittest.TestCase):
             approval_required=False,
             verifier=lambda result, inputs: result == 42,
         ))
-        result = self.engine.execute("test.verify")
+        result = self.engine.execute("test.verify", session_token=self.session.token)
         self.assertEqual(result["status"], "succeeded_verified")
         self.assertTrue(result["verified"])
 
@@ -121,7 +199,7 @@ class ExecutionEngineTests(unittest.TestCase):
             approval_required=False,
             verifier=lambda result, inputs: False,
         ))
-        result = self.engine.execute("test.verify")
+        result = self.engine.execute("test.verify", session_token=self.session.token)
         self.assertEqual(result["status"], "verification_failed")
         self.assertFalse(result["verified"])
 
@@ -140,7 +218,12 @@ class ExecutionEngineTests(unittest.TestCase):
     def test_workspace_actions(self):
         with tempfile.TemporaryDirectory() as temp:
             workspace = Workspace(Path(temp) / "project")
-            engine = ExecutionEngine(approval_verifier=lambda approved_by, action, actor: approved_by == "owner")
+            identity = IdentityStore(Path(temp) / "identity.sqlite3")
+            identity.enroll_owner("owner@example.com", "test-owner-password-123")
+            session = identity.authenticate(
+                "owner@example.com", "test-owner-password-123"
+            )
+            engine = ExecutionEngine(identity_store=identity)
             register_workspace_actions(engine, workspace)
 
             result = engine.execute(
@@ -149,26 +232,110 @@ class ExecutionEngineTests(unittest.TestCase):
                     "relative_path": "hello.txt",
                     "content": "NEXUS works",
                 },
-                approved_by="owner",
+                session_token=session.token,
+                approval_token=identity.issue_approval(
+                    session.token, "workspace.write_text"
+                ),
             )
-            self.assertEqual(
-                result["status"], "succeeded_verified"
-            )
+            self.assertEqual(result["status"], "succeeded_verified")
 
             read_result = engine.execute(
                 "workspace.read_text",
                 {"relative_path": "hello.txt"},
-                approved_by="owner",
+                session_token=session.token,
+                approval_token=identity.issue_approval(
+                    session.token, "workspace.read_text"
+                ),
             )
-            self.assertEqual(
-                read_result["result"], "NEXUS works"
-            )
+            self.assertEqual(read_result["result"], "NEXUS works")
 
             list_result = engine.execute(
                 "workspace.list_files",
-                approved_by="owner",
+                session_token=session.token,
+                approval_token=identity.issue_approval(
+                    session.token, "workspace.list_files"
+                ),
             )
             self.assertIn("hello.txt", list_result["result"])
+
+
+    def test_rejects_empty_actor(self):
+        self.engine.register(Action(
+            name="test.empty_actor",
+            handler=lambda: self.calls.append("ran"),
+            approval_required=False,
+        ))
+        with self.assertRaises(ValueError):
+            self.engine.execute("test.empty_actor", actor="")
+
+        self.assertEqual(self.calls, [])
+
+    def test_rejects_whitespace_actor(self):
+        self.engine.register(Action(
+            name="test.whitespace_actor",
+            handler=lambda: self.calls.append("ran"),
+            approval_required=False,
+        ))
+        with self.assertRaises(ValueError):
+            self.engine.execute("test.whitespace_actor", actor="   ")
+
+        self.assertEqual(self.calls, [])
+
+    def test_rejects_non_string_actor(self):
+        self.engine.register(Action(
+            name="test.invalid_actor",
+            handler=lambda: self.calls.append("ran"),
+            approval_required=False,
+        ))
+        with self.assertRaises(ValueError):
+            self.engine.execute("test.invalid_actor", actor=None)
+
+        self.assertEqual(self.calls, [])
+
+
+    def test_authentication_exception_is_audited(self):
+        def fail_authentication(token):
+            raise RuntimeError("simulated identity failure")
+
+        self.identity.authenticate_session = fail_authentication
+        self.engine.register(Action(
+            name="test.auth_exception",
+            handler=lambda: self.calls.append("ran"),
+            approval_required=False,
+        ))
+
+        result = self.engine.execute(
+            "test.auth_exception",
+            session_token=self.session.token,
+        )
+
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(
+            result["error"], "IdentityAuthenticationError:RuntimeError"
+        )
+        self.assertEqual(self.calls, [])
+
+    def test_approval_exception_is_audited(self):
+        def fail_approval(token, user_id, action):
+            raise RuntimeError("simulated approval failure")
+
+        self.identity.consume_approval = fail_approval
+        self.engine.register(Action(
+            name="test.approval_exception",
+            handler=lambda: self.calls.append("ran"),
+        ))
+
+        result = self.engine.execute(
+            "test.approval_exception",
+            session_token=self.session.token,
+            approval_token="test-token",
+        )
+
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(
+            result["error"], "ApprovalVerificationError:RuntimeError"
+        )
+        self.assertEqual(self.calls, [])
 
 
 if __name__ == "__main__":

@@ -85,7 +85,7 @@ class ExecutionHardeningTests(unittest.TestCase):
             "test.protected",
             approved_by="verified-owner",
         )
-        self.assertEqual(result["status"], "succeeded_unverified")
+        self.assertEqual(result["status"], "approval_required")
 
     def test_rejects_non_callable_approval_verifier(self):
         with self.assertRaises(TypeError):
