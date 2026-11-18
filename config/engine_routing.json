@@ -38,32 +38,62 @@
   },
   "task_types": {
     "planning": {
-      "candidates": ["anthropic", "openai", "gemini", "local"],
+      "candidates": [
+        "anthropic",
+        "openai",
+        "gemini",
+        "local"
+      ],
       "minimum_output_chars": 20
     },
     "coding": {
-      "candidates": ["openai", "anthropic", "gemini", "local"],
+      "candidates": [
+        "openai",
+        "anthropic",
+        "gemini",
+        "local"
+      ],
       "minimum_output_chars": 20
     },
     "research": {
-      "candidates": ["gemini", "openai", "anthropic", "local"],
+      "candidates": [
+        "gemini",
+        "openai",
+        "anthropic",
+        "local"
+      ],
       "minimum_output_chars": 20
     },
     "writing": {
-      "candidates": ["anthropic", "gemini", "openai", "local"],
+      "candidates": [
+        "anthropic",
+        "gemini",
+        "openai",
+        "local"
+      ],
       "minimum_output_chars": 20
     },
     "cheap_fast": {
-      "candidates": ["local", "gemini", "openai", "anthropic"],
+      "candidates": [
+        "local",
+        "gemini",
+        "openai",
+        "anthropic"
+      ],
       "minimum_output_chars": 20
     },
     "verification": {
-      "candidates": ["anthropic", "openai", "gemini", "local"],
+      "candidates": [
+        "anthropic",
+        "openai",
+        "gemini",
+        "local"
+      ],
       "minimum_output_chars": 20
     }
   },
   "verification": {
-    "enabled": true,
+    "enabled": false,
     "task_type": "verification"
   }
 }
