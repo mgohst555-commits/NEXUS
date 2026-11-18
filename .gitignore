@@ -18,3 +18,7 @@ data/*.sqlite3-*
 data/*.db
 data/*.db-*
 config/models.json
+handoff.txt
+handoff.txt
+data/
+reports/

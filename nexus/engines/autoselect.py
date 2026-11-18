@@ -5,7 +5,7 @@ import requests
 
 CACHE = Path(__file__).resolve().parents[2] / "config" / "models.json"
 MAX_AGE = 24 * 3600
-TIMEOUT = 15
+TIMEOUT = 45
 SKIP = re.compile(
     r"embed|image|tts|live|audio|veo|vision|robotics|computer|aqa|learnlm|"
     r"gemma|imagen|whisper|dall|moderation|realtime|transcribe|search|codex|"
@@ -101,7 +101,7 @@ def refresh(force=False):
             names = rank(p, list_models(p, key))
         except (requests.RequestException, ValueError, KeyError):
             continue  # offline or key problem: keep the last known model
-        for m in names[:5]:
+        for m in names[:6]:
             if probe(p, key, m):
                 cache[p] = {"model": m, "checked": time.time()}
                 break
