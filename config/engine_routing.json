@@ -1,0 +1,69 @@
+{
+  "engines": {
+    "openai": {
+      "enabled": true,
+      "base_score": 1.0,
+      "cost_weight": 0.2,
+      "latency_weight": 0.0001,
+      "reliability_weight": 0.5
+    },
+    "anthropic": {
+      "enabled": true,
+      "base_score": 1.0,
+      "cost_weight": 0.2,
+      "latency_weight": 0.0001,
+      "reliability_weight": 0.5
+    },
+    "gemini": {
+      "enabled": true,
+      "base_score": 1.0,
+      "cost_weight": 0.2,
+      "latency_weight": 0.0001,
+      "reliability_weight": 0.5
+    },
+    "local": {
+      "enabled": true,
+      "base_score": 1.0,
+      "cost_weight": 0.0,
+      "latency_weight": 0.0001,
+      "reliability_weight": 0.5
+    },
+    "manus": {
+      "enabled": false,
+      "base_score": 0.0,
+      "cost_weight": 0.0,
+      "latency_weight": 0.0,
+      "reliability_weight": 0.0
+    }
+  },
+  "task_types": {
+    "planning": {
+      "candidates": ["anthropic", "openai", "gemini", "local"],
+      "minimum_output_chars": 20
+    },
+    "coding": {
+      "candidates": ["openai", "anthropic", "gemini", "local"],
+      "minimum_output_chars": 20
+    },
+    "research": {
+      "candidates": ["gemini", "openai", "anthropic", "local"],
+      "minimum_output_chars": 20
+    },
+    "writing": {
+      "candidates": ["anthropic", "gemini", "openai", "local"],
+      "minimum_output_chars": 20
+    },
+    "cheap_fast": {
+      "candidates": ["local", "gemini", "openai", "anthropic"],
+      "minimum_output_chars": 20
+    },
+    "verification": {
+      "candidates": ["anthropic", "openai", "gemini", "local"],
+      "minimum_output_chars": 20
+    }
+  },
+  "verification": {
+    "enabled": true,
+    "task_type": "verification"
+  }
+}
