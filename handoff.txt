@@ -1,0 +1,166 @@
+## GIT
+d5b57d2 Add model auto-select, disable verification until 2nd engine
+648bc85 Fix engine router verification
+f3ff880 Add agent registry and capability contracts
+0466093 Connect orchestrator to persistent task storage
+cbf4028 Add persistent task storage and lifecycle controls
+8ff0acb Add execution engine and persistent audit history
+6a4d997 Add secure workspace file operations
+b7bfca7 Add tested OpenAI Responses API client
+af10f5f NEXUS v0.1.0 - Initial core and intelligent router
+ M .gitignore
+?? handoff.sh
+## TESTS
+........................................................................ [ 50%]
+........................................................................ [100%]
+144 passed in 14.90s
+## FILES
+config/engine_routing.json
+config/model_profiles.json
+config/models.json
+nexus/__init__.py
+nexus/__main__.py
+nexus/agents/__init__.py
+nexus/agents/registry.py
+nexus/core/__init__.py
+nexus/core/task.py
+nexus/core/task_store.py
+nexus/engines/__init__.py
+nexus/engines/adapters/__init__.py
+nexus/engines/adapters/anthropic.py
+nexus/engines/adapters/gemini.py
+nexus/engines/adapters/local.py
+nexus/engines/adapters/manus.py
+nexus/engines/adapters/openai.py
+nexus/engines/autoselect.py
+nexus/engines/base.py
+nexus/engines/http.py
+nexus/engines/metrics.py
+nexus/engines/router.py
+nexus/execution/__init__.py
+nexus/execution/engine.py
+nexus/execution/workspace.py
+nexus/orchestration/__init__.py
+nexus/orchestration/orchestrator.py
+nexus/providers/__init__.py
+nexus/providers/catalog.py
+nexus/providers/clients/__init__.py
+nexus/providers/clients/openai_client.py
+nexus/providers/registry.py
+nexus/providers/router.py
+nexus/quality/__init__.py
+nexus/route.py
+nexus/security/__init__.py
+nexus/security/identity.py
+nexus/status.py
+tests/__init__.py
+tests/conftest.py
+tests/test_agent_registry.py
+tests/test_autoselect.py
+tests/test_core.py
+tests/test_engine_router.py
+tests/test_execution.py
+tests/test_execution_hardening.py
+tests/test_execution_persistence.py
+tests/test_identity.py
+tests/test_openai_client.py
+tests/test_orchestrator_persistence.py
+tests/test_router.py
+tests/test_task_store.py
+tests/test_workspace.py
+## CODE MAP
+# nexus/__init__.py (0 lines)
+# nexus/__main__.py (38 lines)
+8:def main():
+# nexus/agents/__init__.py (23 lines)
+# nexus/agents/registry.py (211 lines)
+6:class AgentRegistryError(RuntimeError):
+10:class AgentNotFoundError(AgentRegistryError):
+14:class AgentUnavailableError(AgentRegistryError):
+18:class AgentCapabilityError(AgentRegistryError):
+23:class AgentSpec:
+45:class AgentResult:
+60:class AgentRegistry:
+191:def create_default_registry():
+# nexus/core/__init__.py (0 lines)
+# nexus/core/task.py (25 lines)
+7:class Task:
+# nexus/core/task_store.py (281 lines)
+12:class ConcurrentUpdateError(RuntimeError):
+16:class TaskStore:
+# nexus/engines/__init__.py (17 lines)
+# nexus/engines/adapters/__init__.py (13 lines)
+# nexus/engines/adapters/anthropic.py (51 lines)
+8:class AnthropicEngine:
+# nexus/engines/adapters/gemini.py (57 lines)
+9:class GeminiEngine:
+# nexus/engines/adapters/local.py (63 lines)
+10:class LocalEngine:
+# nexus/engines/adapters/manus.py (12 lines)
+5:class ManusEngine:
+# nexus/engines/adapters/openai.py (48 lines)
+8:class OpenAIEngine:
+# nexus/engines/autoselect.py (120 lines)
+20:def _version(name):
+29:def _tier(name):
+37:def rank(provider, names):
+46:def _get(url, headers):
+52:def list_models(p, key):
+66:def probe(p, key, model):
+90:def refresh(force=False):
+# nexus/engines/base.py (31 lines)
+5:class EngineError(RuntimeError):
+9:class EngineUnavailableError(EngineError):
+13:class EngineResponseError(EngineError):
+17:class EngineAdapter(ABC):
+# nexus/engines/http.py (52 lines)
+9:def post_json(url, payload, headers=None, timeout=60):
+# nexus/engines/metrics.py (67 lines)
+6:class EngineMetrics:
+# nexus/engines/router.py (245 lines)
+14:class EngineRouter:
+# nexus/execution/__init__.py (0 lines)
+# nexus/execution/engine.py (379 lines)
+13:def utc_now():
+18:class Action:
+28:class ExecutionRecord:
+53:class ExecutionEngine:
+352:def register_workspace_actions(engine, workspace):
+# nexus/execution/workspace.py (231 lines)
+7:class WorkspaceError(Exception):
+11:class Workspace:
+# nexus/orchestration/__init__.py (0 lines)
+# nexus/orchestration/orchestrator.py (112 lines)
+29:class Orchestrator:
+# nexus/providers/__init__.py (0 lines)
+# nexus/providers/catalog.py (53 lines)
+38:def get_catalog():
+# nexus/providers/clients/__init__.py (0 lines)
+# nexus/providers/clients/openai_client.py (128 lines)
+7:class ProviderError(Exception):
+11:class OpenAIResponsesClient:
+# nexus/providers/registry.py (39 lines)
+24:def get_provider_status():
+# nexus/providers/router.py (113 lines)
+21:class ModelRouter:
+# nexus/quality/__init__.py (0 lines)
+# nexus/route.py (37 lines)
+9:def main():
+# nexus/security/__init__.py (0 lines)
+# nexus/security/identity.py (330 lines)
+20:class Principal:
+27:class LoginSession:
+33:class IdentityStore:
+# nexus/status.py (26 lines)
+## ENGINE CONFIG
+{'task_types': {'planning': {'candidates': ['anthropic', 'openai', 'gemini', 'local'], 'minimum_output_chars': 20}, 'coding': {'candidates': ['openai', 'anthropic', 'gemini', 'local'], 'minimum_output_chars': 20}, 'research': {'candidates': ['gemini', 'openai', 'anthropic', 'local'], 'minimum_output_chars': 20}, 'writing': {'candidates': ['anthropic', 'gemini', 'openai', 'local'], 'minimum_output_chars': 20}, 'cheap_fast': {'candidates': ['local', 'gemini', 'openai', 'anthropic'], 'minimum_output_chars': 20}, 'verification': {'candidates': ['anthropic', 'openai', 'gemini', 'local'], 'minimum_output_chars': 20}}, 'verification': {'enabled': False, 'task_type': 'verification'}}
+## MODELS
+{
+  "gemini": {
+    "checked": 1794968765.216928
+  }
+}## KEYS (presence only)
+GEMINI_API_KEY set
+OPENAI_API_KEY missing
+ANTHROPIC_API_KEY missing
+## TODO

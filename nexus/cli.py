@@ -86,12 +86,12 @@ def best_model():
 
 def build_router():
     os.chdir(ROOT)
-    from nexus.engines.adapters.gemini import GeminiEngine
+    from nexus.engines.gemini_pool import GeminiPool, candidate_models
     from nexus.engines.router import EngineRouter
     key, model = os.environ.get("GEMINI_API_KEY"), best_model()
     if not key or not model:
         raise RuntimeError("Set GEMINI_API_KEY and GEMINI_MODEL first (type: setkey).")
-    return EngineRouter(adapters={"gemini": GeminiEngine(model, api_key=key, timeout=90)})
+    return EngineRouter(adapters={"gemini": GeminiPool(candidate_models(), api_key=key, timeout=40)})
 
 
 def doctor():
@@ -138,7 +138,7 @@ def main(argv=None):
         elif a.cmd == "doctor":
             doctor()
         else:
-            from nexus.engines.autoselect import refresh
+            from nexus.engines.gemini_pool import probe_models as refresh
             print("Best working models:", refresh(force=True) or "none found")
     except RuntimeError as exc:
         sys.exit(f"ERROR: {exc}")
